@@ -249,6 +249,10 @@ window.dash = (function () {
   .tt-rankno { justify-self: start; display: inline-block; background: var(--c, var(--tt-sea)); color: var(--tt-on); font-weight: 800; border-radius: 999px; padding: 1px 10px; font-size: var(--cds-font-size-caption); }
   .tt-combo.top .tt-rankno { background: var(--tt-gold); color: #1d1a05; }
   .tt-off { color: var(--color-ok); font-weight: 800; }
+  #tab-newyears .bd { display: grid; gap: var(--cds-gap-xs); align-content: start; min-width: 0; }
+  #tab-newyears .ln { font-size: var(--cds-font-size-body); }
+  @media (min-width: 46rem) { #tab-newyears .tt-combo.top { grid-column: 1 / -1; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); gap: var(--cds-gap-lg); } #tab-newyears .top .ln { font-size: 1rem; } }
+  #tab-newyears ul { margin: 0; padding-left: 1.2rem; display: grid; gap: .35rem; }
   .tt-phero { margin: calc(-1 * var(--cds-pad-lg)) calc(-1 * var(--cds-pad-lg)) 0; padding: 1.4rem var(--cds-pad-lg); background: var(--c, var(--tt-sea)); color: var(--tt-on); border-radius: 13px 13px 0 0; display: grid; gap: .6rem; }
   .tt-phero .rg { font-size: .78rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
   .tt-phero h2 { margin: 0; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: clamp(1.8rem, 4vw, 2.7rem); line-height: 1.05; }
@@ -354,6 +358,7 @@ window.dash = (function () {
     <button type="button" role="tab" class="tt-tab" style="--tc:var(--tt-sun)" id="tabbtn-deals" data-tab="deals" aria-selected="true">Best deals</button>
     <button type="button" role="tab" class="tt-tab" style="--tc:var(--tt-sea)" id="tabbtn-sheet" data-tab="sheet" aria-selected="false">Resort sheet</button>
     <button type="button" role="tab" class="tt-tab" style="--tc:var(--tt-orchid)" id="tabbtn-calendar" data-tab="calendar" aria-selected="false">Price calendar</button>
+    <button type="button" role="tab" class="tt-tab" style="--tc:var(--tt-hibiscus)" id="tabbtn-newyears" data-tab="newyears" aria-selected="false" hidden>Holiday picks</button>
   </nav>
 
   <section class="tt-board" id="board" aria-label="Destinations" data-source="markets">
@@ -537,6 +542,7 @@ window.dash = (function () {
   <p class="tt-note" id="method">How a deal is judged: the resort must be all-inclusive and rated 4.5★ or better on Google with 300+ reviews (4.6★+ for a no-brainer). The trip must be 7–330 days away, outside the Nov 20 – Dec 10 Bangkok window, and priced well under the same resort's usual price for nearby dates. It must also be one of that resort's cheapest dates of the whole year. Top deals are re-priced live on CheapCaribbean before the evening email.</p>
   </div>
 
+  <div class="tt-page" id="tab-newyears" role="tabpanel" data-source="newyears" hidden></div>
   <div class="tt-page" id="tab-sheet" role="tabpanel" hidden></div>
   <template id="tpl-sheet">
     <section class="tt-card" id="sheet">
@@ -1110,6 +1116,7 @@ window.dash = (function () {
       take.textContent = 'Today’s summary didn’t load.';
       take.classList.remove('dash-skeleton');
     }
+    drawNewYears();
     drawSheet();
     drawCal();
     drawBoard();
@@ -1126,6 +1133,54 @@ window.dash = (function () {
     drawChecks();
     drawPlay();
   });
+
+  // ---- One-off holiday picks. The tab shows only while its data exists and the dates are still ahead; its label and dates come from the data.
+  function drawNewYears() {
+    const btn = document.getElementById('tabbtn-newyears');
+    const d = dash.data('newyears');
+    if (d.status !== 'ok' || !d.data.length) return;
+    const head = d.data.find((r) => r.sec === 'head');
+    if (!head || Date.now() > Date.parse(head.l1)) return;
+    btn.textContent = head.tag;
+    btn.hidden = false;
+    const page = document.getElementById('tab-newyears');
+    if (window.tt.tab !== 'newyears') return;
+    const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t) e.textContent = t; return e; };
+    const SAFE = /^https:\/\/(booking\.cheapcaribbean\.com|www\.google\.com\/travel|www\.booking\.com|www\.costcotravel\.com|secure\.sundaraspa\.com)\//;
+    const card = (r) => {
+      const c = el('div', 'tt-combo' + (r.sec === 'pick' ? ' top' : ''));
+      if (typeof r.photo === 'string' && r.photo.startsWith('data:image/jpeg;base64,')) { const im = el('img'); im.src = r.photo; im.alt = r.name; c.append(im); }
+      const body = el('div', 'bd');
+      body.append(el('div', 'tt-rankno', r.tag), el('div', 'nm', r.name), el('div', 'sub', r.place), el('div', 'tot', r.total), el('div', 'deal', r.unit));
+      [r.l1, r.l2, r.l3].filter(Boolean).forEach((t) => body.append(el('div', 'ln', t)));
+      if (r.warn) body.append(el('div', 'sub', r.warn));
+      const links = el('div', 'tt-links');
+      [[r.url1, r.lab1], [r.url2, r.lab2], [r.url3, r.lab3]].forEach(([u, lab], i) => {
+        if (!u || !SAFE.test(u)) return;
+        const a = el('a', i === 0 ? 'tt-btn primary' : 'tt-btn', lab); a.href = u; a.target = '_blank'; a.rel = 'noopener'; links.append(a);
+      });
+      body.append(links); c.append(body);
+      return c;
+    };
+    const section = (title, note, secs) => {
+      const s = el('section', 'tt-card');
+      const grid = el('div', 'tt-combos');
+      grid.append(...d.data.filter((r) => secs.includes(r.sec)).map(card));
+      s.append(el('h2', '', title), el('p', 'tt-note', note), grid);
+      return s;
+    };
+    const also = el('section', 'tt-card');
+    const ul = el('ul');
+    d.data.filter((r) => r.sec === 'tip').forEach((r) => ul.append(el('li', '', r.name)));
+    also.append(el('h2', '', 'Before you book'), ul, el('p', 'tt-note', `All prices read live ${d.data[0].checked} Central from CheapCaribbean, Google Flights, Booking.com, Costco Travel and Sundara. They are not refreshed daily. Nothing has been booked.`));
+    page.replaceChildren(
+      section('The pick', head.name, ['pick']),
+      section('Warm all-inclusive beaches', 'Each total is for both of you, flights and resort together.', ['beach']),
+      section('Bahamas and Bermuda', 'Neither one is all-inclusive here, so budget for meals and drinks on top.', ['islands']),
+      section('Flight + hotel, warm and cheaper', 'Separate tickets and hotel. Meals are not included.', ['flight']),
+      section('Drive-to and close to home', 'Not warm, but no airfare. Drive times are approximate.', ['drive']),
+      also);
+  }
 
   // Trips that cost less today than the same trip a week ago; labeled Black Friday through Travel Tuesday.
   function drawDrops() {
@@ -1419,7 +1474,7 @@ window.dash = (function () {
   }
 
   // ---- Tabs: the sheet and calendar are cloned in (and their data loaded) only when first opened.
-  const TABS = ['deals', 'sheet', 'calendar', 'place', 'places'];
+  const TABS = ['deals', 'sheet', 'calendar', 'place', 'places', 'newyears'];
   window.tt.tab = 'deals';
   window.tt.cal = { hc: null, air: null, nights: null, day: null };
   window.ttTab = (name, scroll) => {
@@ -1434,7 +1489,9 @@ window.dash = (function () {
     if (name !== 'place' && name !== 'places') window.tt.place = null;
     drawBoard();
     window.tt.tab = name;
+    document.getElementById('board').hidden = name === 'newyears';
     dash.setLink(name);
+    if (name === 'newyears') drawNewYears();
     if (name === 'sheet') drawSheet();
     if (name === 'calendar') drawCal();
     if (name === 'place') drawPlace();
@@ -1842,7 +1899,7 @@ window.dash = (function () {
   });
   document.getElementById('placeq').addEventListener('input', (e) => { window.tt.pq = e.target.value; drawBoard(); drawLadder(); });
   const startTab = location.hash.slice(1);
-  if (startTab === 'sheet' || startTab === 'calendar') window.ttTab(startTab);
+  if (startTab === 'sheet' || startTab === 'calendar' || startTab === 'newyears') window.ttTab(startTab);
   else if (startTab === 'pricemap') { document.getElementById('hm-btn').click(); setTimeout(() => document.getElementById('hm').scrollIntoView({ block: 'start' }), 900); }
   else if (startTab && startTab !== 'deals') window.tt.startPlace = startTab;
 </script>
