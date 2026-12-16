@@ -615,12 +615,12 @@ window.dash = (function () {
     <section class="tt-card" id="place-view">
       <div class="tt-phero" id="pl-hero"></div>
       <div class="tt-controls"><span class="tt-lab">Rank by</span><button class="tt-chip" type="button" data-prank="value" aria-pressed="true">Best value</button><button class="tt-chip" type="button" data-prank="under" aria-pressed="false">Most % off</button><button class="tt-chip" type="button" data-prank="price" aria-pressed="false">Lowest price</button></div>
-      <div class="tt-bench" id="pl-bench" hidden></div>
-      <h3 class="tt-h3" id="pl-rank-h" hidden>Where it ranks: every resort here, cheapest first</h3>
-      <div class="tt-scroll" id="pl-rank-w" style="max-height: 26rem" hidden><table class="tt-table"><thead><tr><th class="num">#</th><th>Resort</th><th class="num">Rating</th><th class="num">Cheapest per night</th><th class="num">That trip for two</th><th>Dates</th><th>Links</th></tr></thead><tbody id="pl-rank"></tbody></table></div>
       <h3 class="tt-h3" id="pl-cards-h" hidden>Deals here right now</h3>
       <p class="tt-note" id="pl-note"></p>
       <div class="tt-combos" id="pl-cards"></div>
+      <div class="tt-bench" id="pl-bench" hidden></div>
+      <h3 class="tt-h3" id="pl-rank-h" hidden>Where it ranks: every resort here, cheapest first</h3>
+      <div class="tt-scroll" id="pl-rank-w" style="max-height: 26rem" hidden><table class="tt-table"><thead><tr><th class="num">#</th><th>Resort</th><th class="num">Rating</th><th class="num">Cheapest per night</th><th class="num">That trip for two</th><th>Dates</th><th>Links</th></tr></thead><tbody id="pl-rank"></tbody></table></div>
       <h3 class="tt-h3" id="pl-other-h">Other top-rated resorts here</h3>
       <p class="tt-note" id="pl-other-n">Highly rated, but not priced below usual right now. These are their cheapest trips.</p>
       <div class="tt-scroll" id="pl-other-w" style="max-height: 26rem"><table class="tt-table"><thead><tr><th>Resort</th><th class="num">Rating</th><th class="num">Cheapest trip for two</th><th>Dates</th><th>Links</th></tr></thead><tbody id="pl-other"></tbody></table></div>
@@ -700,6 +700,7 @@ window.dash = (function () {
     return out;
   }
   window.ttPlace = (id) => {
+    if (window.tt.focus) return;
     const p = places().find((x) => x.id === id);
     if (!p) return;
     window.tt.place = id;
@@ -1024,7 +1025,9 @@ window.dash = (function () {
     placeHero(document.getElementById('pl-hero'), p, 'All-inclusive resort plus round-trip flights for two from Chicago, sold together as one price.', [
       ['Cheapest trip for two', money(p.from)], ['Biggest discount', p.pct ? pct(p.pct) : '—'], ['Resorts priced below usual', String(p.deals)], ['Top-rated resorts', String(p.resorts)]]);
     const sumRow = dash.data('summary').status === 'ok' ? dash.data('summary').data[0] : null;
-    const bench = ((sumRow && sumRow.benchmarks) || []).find((b) => b.destination === p.full) || null;
+    let bms = sumRow ? sumRow.benchmarks : null;
+    if (typeof bms === 'string') { try { bms = JSON.parse(bms); } catch (e) { bms = null; } }
+    const bench = (Array.isArray(bms) && bms.find((b) => b && b.destination === p.full)) || null;
     const benchBox = document.getElementById('pl-bench');
     ['pl-bench', 'pl-rank-h', 'pl-rank-w', 'pl-cards-h'].forEach((id) => { document.getElementById(id).hidden = !bench; });
     if (bench) {
@@ -1123,7 +1126,7 @@ window.dash = (function () {
     drawLadder();
     drawPlace();
     drawMarket('places');
-    if (window.tt.startPlace && places().some((p) => p.id === window.tt.startPlace)) { const id = window.tt.startPlace; window.tt.startPlace = null; window.ttPlace(id); }
+    if (window.tt.startPlace && places().some((p) => p.id === window.tt.startPlace)) { const id = window.tt.startPlace; window.tt.startPlace = null; window.ttPlace(id); setTimeout(() => window.ttPlace(id), 1200); }
     drawDrops();
     drawPower();
     drawCloseup();
@@ -1144,6 +1147,13 @@ window.dash = (function () {
     btn.textContent = head.tag;
     btn.hidden = false;
     const page = document.getElementById('tab-newyears');
+    // Focus mode (switched on in the data): only these dates show until "Show all trips" is pressed.
+    const focus = head.l2 === 'focus' && !window.tt.showAll;
+    window.tt.focus = focus;
+    const nav = document.querySelector('.tt-tabs'), take = document.getElementById('takeaway');
+    nav.style.display = focus ? 'none' : '';
+    take.style.display = focus ? 'none' : '';
+    if (focus && window.tt.tab !== 'newyears') { window.ttTab('newyears'); return; }
     if (window.tt.tab !== 'newyears') return;
     const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t) e.textContent = t; return e; };
     const SAFE = /^https:\/\/(booking\.cheapcaribbean\.com|www\.google\.com\/travel|www\.booking\.com|www\.costcotravel\.com|secure\.sundaraspa\.com)\//;
@@ -1164,6 +1174,7 @@ window.dash = (function () {
     };
     const section = (title, note, secs) => {
       const s = el('section', 'tt-card');
+      s.id = 'ny-' + secs[0];
       const grid = el('div', 'tt-combos');
       grid.append(...d.data.filter((r) => secs.includes(r.sec)).map(card));
       s.append(el('h2', '', title), el('p', 'tt-note', note), grid);
@@ -1175,11 +1186,30 @@ window.dash = (function () {
     also.append(el('h2', '', 'Before you book'), ul, el('p', 'tt-note', `All prices read live ${d.data[0].checked} Central from CheapCaribbean, Google Flights, Booking.com, Costco Travel and Sundara. They are not refreshed daily. Nothing has been booked.`));
     page.replaceChildren(
       section('The pick', head.name, ['pick']),
-      section('Warm all-inclusive beaches', 'Each total is for both of you, flights and resort together.', ['beach']),
+      section('Cabo', 'Totals for both of you: flights, room, meals, drinks and airport rides, from Costco Travel.', ['cabo']),
+      section('Puerto Vallarta', 'Totals for both of you: flights and all-inclusive resort.', ['pv']),
+      section('Punta Cana', 'Totals for both of you: flights and all-inclusive resort, getting home Sunday.', ['puj']),
+      section('Costa Rica', 'Much pricier than the others for this weekend.', ['cr']),
+      section('Jamaica and the Cancun area', 'Each total is for both of you, flights and resort together.', ['beach']),
       section('Bahamas and Bermuda', 'Neither one is all-inclusive here, so budget for meals and drinks on top.', ['islands']),
       section('Flight + hotel, warm and cheaper', 'Separate tickets and hotel. Meals are not included.', ['flight']),
       section('Drive-to and close to home', 'Not warm, but no airfare. Drive times are approximate.', ['drive']),
       also);
+    const bar = el('section', 'tt-card'), row = el('div', 'tt-links');
+    [['cabo', 'Cabo'], ['pv', 'Puerto Vallarta'], ['puj', 'Punta Cana'], ['cr', 'Costa Rica'], ['beach', 'Jamaica & Cancun'], ['islands', 'Bahamas & Bermuda'], ['flight', 'Flight + hotel'], ['drive', 'Drive-to']].forEach(([k, name]) => {
+      const b = el('button', 'tt-btn', name); b.type = 'button';
+      b.addEventListener('click', () => document.getElementById('ny-' + k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      row.append(b);
+    });
+    if (focus) {
+      const all = el('button', 'tt-btn', 'Show all trips (other dates)'); all.type = 'button';
+      all.addEventListener('click', () => { window.tt.showAll = true; window.tt.focus = false; nav.style.display = ''; take.style.display = ''; window.ttTab('deals'); });
+      row.append(all);
+    }
+    bar.append(el('h2', '', `${focus ? 'Showing only ' : ''}${head.tag}`), row);
+    page.prepend(bar);
+    const want = { cabo: 'cabo', 'puerto-vallarta': 'pv', 'punta-cana': 'puj', 'costa-rica': 'cr', 'cancun-riviera-maya': 'beach', jamaica: 'beach' }[window.tt.startHash];
+    if (want && !window.tt.jumped) { window.tt.jumped = true; setTimeout(() => document.getElementById('ny-' + want)?.scrollIntoView({ block: 'start' }), 900); }
   }
 
   // Trips that cost less today than the same trip a week ago; labeled Black Friday through Travel Tuesday.
@@ -1190,7 +1220,8 @@ window.dash = (function () {
     const now = new Date(), sale = now >= new Date('2026-11-26T00:00:00') && now < new Date('2026-12-02T00:00:00');
     document.getElementById('drops-title').textContent = sale ? 'Black Friday price drops' : 'Biggest price drops this week';
     document.getElementById('bf-sales').hidden = !sale;
-    const wc = S.data[0].week_compare;
+    let wc = S.data[0].week_compare;
+    if (typeof wc === 'string') { try { wc = JSON.parse(wc); } catch (e) { wc = null; } }
     const stat = document.getElementById('drops-stat');
     stat.replaceChildren();
     if (wc) {
@@ -1899,6 +1930,7 @@ window.dash = (function () {
   });
   document.getElementById('placeq').addEventListener('input', (e) => { window.tt.pq = e.target.value; drawBoard(); drawLadder(); });
   const startTab = location.hash.slice(1);
+  window.tt.startHash = startTab;
   if (startTab === 'sheet' || startTab === 'calendar' || startTab === 'newyears') window.ttTab(startTab);
   else if (startTab === 'pricemap') { document.getElementById('hm-btn').click(); setTimeout(() => document.getElementById('hm').scrollIntoView({ block: 'start' }), 900); }
   else if (startTab && startTab !== 'deals') window.tt.startPlace = startTab;
